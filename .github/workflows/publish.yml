@@ -23,6 +23,7 @@ jobs:
           AGENT_PASSCODES: ${{ secrets.AGENT_PASSCODES }}
           STOCK_SUPPLEMENTS: ${{ secrets.STOCK_SUPPLEMENTS }}
           NA_PASSCODES: ${{ secrets.NA_PASSCODES }}
+          NA_BUCKLE: ${{ secrets.NA_BUCKLE }}
         run: |
           node scripts/pull.mjs
           node scripts/build.mjs

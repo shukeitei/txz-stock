@@ -28,9 +28,18 @@ const COLORS = {
   潮豹啦: '潮豹', 年画鸭: '年画鸭', 冷豹力: '冷豹力', 摸个鱼: '摸个鱼', 抓大鹅: '抓大鹅',
   兔个乐: '兔个乐', 雪人精: '雪人精', 暴走萝莉: '暴走萝莉',
 };
-// 暂不展示的花色：年画鸭两批 66 件在等面料，抵不抵现货栩栩未定（10-24），定了再从这里删
+// 暂不展示的花色：
 // 暴走萝莉：11-19 同批大货查出锁面料、斯文野兽蝴蝶结左右缝反，整批重新质检完再放回（栩栩 11-19）
-const HIDE = new Set(['年画鸭', '暴走萝莉']);
+const HIDE = new Set(['暴走萝莉']);
+// 按插扣批次分账的花色（栩栩 12-08 定）：珊珊只看新批插扣数，旧批留零售先发。
+// 数据：环境变量 NA_BUCKLE（Actions 从 Secret 注入），本地回落 data/na-buckle.json；
+// 格式 {"年画鸭|短款": {"XL": n, "2XL": n, "3XL": n}, ...}。
+// 显示数 = min(新扣数, 实际库存) − RESERVE；花色在 BUCKLE_COLORS 里但该款式没登记 → 不展示（如年画鸭加长款全是旧扣）。
+const BUCKLE_COLORS = new Set(['年画鸭']);
+let buckle = {};
+if (process.env.NA_BUCKLE) buckle = JSON.parse(process.env.NA_BUCKLE);
+else if (existsSync(join(ROOT, 'data', 'na-buckle.json'))) buckle = JSON.parse(readFileSync(join(ROOT, 'data', 'na-buckle.json'), 'utf8'));
+delete buckle._note;
 // 10-15 起她的货全用新护垫：某花色有「护垫加厚款」规格就只取加厚款；没有加厚款规格的（春节、秋冬双层）取普通规格
 // 尺码对她用 XL/XXL/XXXL（她下单表的写法）；小 XL / 小 2XL / L 不给
 const SIZE_OUT = { XL: 'XL', '2XL': 'XXL', '3XL': 'XXXL' };
@@ -48,6 +57,7 @@ for (const r of raw.rows) {
   if (!m || !(m[1] in COLORS) || HIDE.has(m[1])) continue;
   if (String(r['现做'] || '').trim() === '停产') continue;
   const key = m[1] + '|' + m[2];
+  if (BUCKLE_COLORS.has(m[1]) && !(key in buckle)) continue;
   let g = groups.get(key);
   if (!g) { g = { color: m[1], cut: m[2], thick: {}, plain: {} }; groups.set(key, g); }
   (m[3] ? g.thick : g.plain)[m[4]] = Number(r['实际库存']) || 0;
@@ -56,7 +66,9 @@ for (const r of raw.rows) {
 const list = [];
 for (const g of groups.values()) {
   const src = Object.keys(g.thick).length ? g.thick : g.plain;
-  const sz = ['XL', '2XL', '3XL'].filter(s => s in src).map(s => [SIZE_OUT[s], Math.max(0, src[s] - RESERVE)]);
+  const nb = buckle[g.color + '|' + g.cut];
+  const avail = s => nb ? Math.min(Number(nb[s]) || 0, src[s]) : src[s];
+  const sz = ['XL', '2XL', '3XL'].filter(s => s in src).map(s => [SIZE_OUT[s], Math.max(0, avail(s) - RESERVE)]);
   if (!sz.length) continue;
   list.push({
     n: COLORS[g.color] + (g.cut === '加长款' ? '（加长款）' : '（短款）'),
